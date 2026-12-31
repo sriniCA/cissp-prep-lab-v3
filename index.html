@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CISSP Prep Lab</title>
+  <meta name="description" content="Offline-first CISSP exam prep: mock exams, practice, concepts and flashcards.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="css/styles.css">
+  <script>
+    // Apply saved theme before paint to avoid a flash.
+    try { const t = JSON.parse(localStorage.getItem('cpl.theme')); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
+</head>
+<body>
+  <a class="skip" href="#app">Skip to content</a>
+  <header class="topbar">
+    <a class="brand" href="#/"><span class="logo" aria-hidden="true">🛡️</span><span>CISSP Prep Lab</span></a>
+    <nav id="nav" class="nav" aria-label="Primary"></nav>
+    <button id="theme" class="icon-btn" aria-label="Toggle dark mode" title="Toggle dark mode">◐</button>
+  </header>
+  <main id="app" tabindex="-1"></main>
+  <nav id="tabbar" class="tabbar" aria-label="Primary mobile"></nav>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript>This app needs JavaScript enabled.</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

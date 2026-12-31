@@ -1,0 +1,13 @@
+{
+  "name": "CISSP Prep Lab",
+  "short_name": "CISSP Lab",
+  "description": "Offline-first CISSP exam preparation",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#4f46e5",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
