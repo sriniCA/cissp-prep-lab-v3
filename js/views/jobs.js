@@ -46,7 +46,7 @@ export async function renderJobs(root, nav) {
 }
 
 // ───────────────────────── Find jobs ─────────────────────────
-const liSearch = (kw, loc) => `${LI}search/?keywords=${encodeURIComponent(kw)}${loc ? '&location=' + encodeURIComponent(loc) : ''}${ui.recency ? '&f_TPR=' + ui.recency : ''}${P().exp ? '&f_E=' + P().exp : ''}&sortBy=DD`;
+const liSearch = (kw, loc, remote) => `${LI}search/?keywords=${encodeURIComponent(kw)}${loc ? '&location=' + encodeURIComponent(loc) : ''}${remote ? '&f_WT=2' : ''}${ui.recency ? '&f_TPR=' + ui.recency : ''}${P().exp ? '&f_E=' + P().exp : ''}&sortBy=DD`;
 
 // Location classification: USA (Dallas–Fort Worth first, then remote/US-eligible, then by state) vs Others (by country/region).
 const STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DC: 'Washington, D.C.', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
@@ -68,20 +68,40 @@ export function classifyLocation(loc) {
   const parts = s.split(',').map(x => x.trim()).filter(Boolean);
   return { region: 'other', area: !parts.length ? 'Location not specified' : parts.length === 1 && !NON_US.test(s) ? 'Other (city only)' : parts.at(-1) };
 }
+const REMOTE_RE = /\b(remote|worldwide|anywhere|work from home|wfh|home[- ]?office|telecommut\w*|distributed|werken op afstand|télétravail|teletrabajo)\b/i;
+export const isRemote = (x) => !!(x.remote || x.source === 'Remotive' || REMOTE_RE.test(`${x.location || ''} ${x.title || ''}`));
+// One of: USA (on-site/hybrid, Dallas first) · Remote (by eligibility) · Others (by country).
+export function classifyJob(x) {
+  if (isRemote(x)) {
+    const s = (x.location || '').replace(REMOTE_RE, ' ').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim();      // location with the word "remote" removed
+    const c = classifyLocation(s), explicitUs = /\b(usa|u\.s\.a?|united states|us only|us-only)\b/i.test(s) || (c.region === 'usa' && !c.area.startsWith('Remote —') && s.length > 0);
+    if (/\b(worldwide|anywhere|global|americas|north america)\b/i.test(x.location || '') && !/\b(usa|united states)\b/i.test(s)) return { region: 'remote', area: 'Remote — Worldwide / Americas' };
+    if (explicitUs) return { region: 'remote', area: 'Remote — USA' };
+    if (!s) return { region: 'remote', area: /^\s*(remote|anywhere|worldwide|global)?\s*$/i.test(x.location || '') ? 'Remote — Worldwide / Americas' : 'Remote — region not specified' };
+    const tail = s.split(',').pop().trim();
+    return { region: 'remote', area: 'Remote — ' + (NON_US.test(tail) ? tail : 'region not specified') };
+  }
+  const c = classifyLocation(x.location);
+  return c.region === 'usa' ? c : { region: 'other', area: c.area };
+}
 export function groupJobs(items) {
-  const usa = new Map(), other = new Map();
-  items.forEach(j => { const c = classifyLocation(j.location); const m = c.region === 'usa' ? usa : other; (m.get(c.area) || m.set(c.area, []).get(c.area)).push(j); });
-  const pri = (k) => (k === 'Dallas–Fort Worth' ? 0 : k === 'Texas (other cities)' ? 1 : k.startsWith('Remote') ? 2 : 3);
-  const sorted = (m, usaOrder) => [...m.entries()].sort((a, b) => (usaOrder ? pri(a[0]) - pri(b[0]) : 0) || b[1].length - a[1].length || a[0].localeCompare(b[0]));
-  return { usa: sorted(usa, true), other: sorted(other, false), usaN: [...usa.values()].flat().length, otherN: [...other.values()].flat().length };
+  const usa = new Map(), remote = new Map(), other = new Map();
+  items.forEach(j => { const c = classifyJob(j); const m = c.region === 'usa' ? usa : c.region === 'remote' ? remote : other; (m.get(c.area) || m.set(c.area, []).get(c.area)).push(j); });
+  const pri = (k) => (k === 'Dallas–Fort Worth' ? 0 : k === 'Texas (other cities)' ? 1 : 2);
+  const rpri = (k) => (k === 'Remote — USA' ? 0 : k === 'Remote — Worldwide / Americas' ? 1 : 2);
+  const sorted = (m, f) => [...m.entries()].sort((a, b) => (f ? f(a[0]) - f(b[0]) : 0) || b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  const n = (m) => [...m.values()].flat().length;
+  return { usa: sorted(usa, pri), remote: sorted(remote, rpri), other: sorted(other), usaN: n(usa), remoteN: n(remote), otherN: n(other) };
 }
 
 function drawFind(root, ctx) {
   const links = h('div');
-  const row = (label, loc, kws) => h('div', { class: 'lirow' }, h('strong', {}, label), h('div', { class: 'searches' }, kws.map(k => h('a', { class: 'btn sm', href: liSearch(k, loc), target: '_blank', rel: 'noopener noreferrer' }, k + ' ↗'))));
+  const row = (label, loc, kws, remote) => h('div', { class: 'lirow' }, h('strong', {}, label), h('div', { class: 'searches' }, kws.map(k => h('a', { class: 'btn sm', href: liSearch(k, loc, remote), target: '_blank', rel: 'noopener noreferrer' }, k + ' ↗'))));
   const paintLinks = () => links.replaceChildren(
     row('📍 Dallas–Fort Worth, TX', 'Dallas-Fort Worth, Texas, United States', P().searches),
     row('🇺🇸 United States', 'United States', P().searches.slice(0, 6)),
+    row('🏠 Remote — United States', 'United States', P().searches.slice(0, 6), true),
+    row('🏠 Remote — anywhere', '', P().searches.slice(0, 6), true),
     row('🌍 Others' + (ui.location ? ' — ' + ui.location : ' (type a location above)'), ui.location || '', ui.location ? P().searches.slice(0, 6) : []));
   const feed = h('div', { id: 'feed' });
 
@@ -108,11 +128,12 @@ function drawFind(root, ctx) {
     if (!items.length) { feed.replaceChildren(h('p', { class: 'muted' }, errors.length ? 'Couldn’t reach the job feeds (' + errors.join('; ') + '). Your network may block them — use the LinkedIn buttons above, or paste a description in “Analyze a job”.' : 'No matching IAM/CISSP listings right now. Try again later or use the LinkedIn searches above.')); return; }
     const g = groupJobs(items.slice(0, 120));
     const sect = (icon, title, n, groups, emptyMsg) => h('details', { class: 'region', open: true }, h('summary', {}, h('strong', {}, `${icon} ${title}`), ' ', h('span', { class: 'muted' }, `(${n})`)),
-      groups.length ? groups.map(([area, js]) => h('details', { class: 'area', open: area === 'Dallas–Fort Worth' || groups.length <= 4 }, h('summary', {}, area, ' ', h('span', { class: 'muted' }, `(${js.length})`)), js.map(x => jobCard(x, ctx)))) : h('p', { class: 'muted' }, emptyMsg));
+      groups.length ? groups.map(([area, js]) => h('details', { class: 'area', open: area === 'Dallas–Fort Worth' || area === 'Remote — USA' || groups.length <= 4 }, h('summary', {}, area, ' ', h('span', { class: 'muted' }, `(${js.length})`)), js.map(x => jobCard(x, ctx)))) : h('p', { class: 'muted' }, emptyMsg));
     const dallas = g.usa.find(([a]) => a === 'Dallas–Fort Worth');
     feed.replaceChildren(h('p', { class: 'muted' }, `${items.length} matches · updated ${new Date(t).toLocaleString()}`),
-      sect('🇺🇸', 'USA', g.usaN, dallas ? g.usa : [['Dallas–Fort Worth', []], ...g.usa], 'No US listings in today’s feeds — use the LinkedIn “United States” row above.'),
-      sect('🌍', 'Others', g.otherN, g.other, 'No listings outside the USA right now.'));
+      sect('🇺🇸', 'USA (on-site / hybrid)', g.usaN, dallas ? g.usa : [['Dallas–Fort Worth', []], ...g.usa], 'No on-site US listings in today’s feeds — use the LinkedIn “United States” row above.'),
+      sect('🏠', 'Remote', g.remoteN, g.remote, 'No remote listings right now — use the LinkedIn “Remote” rows above.'),
+      sect('🌍', 'Others (on-site outside the USA)', g.otherN, g.other, 'No listings outside the USA right now.'));
     feed.querySelectorAll('details.area').forEach(d => { if (!d.querySelector('.job')) d.querySelector('summary').after(h('p', { class: 'muted' }, 'No listings in today’s feeds — try the “Dallas–Fort Worth” LinkedIn row above.')); });
   };
   btn.addEventListener('click', () => load(true));
@@ -146,8 +167,8 @@ async function getFeed(force) {
   ]);
   jobs.forEach((r, i) => {
     if (r.status !== 'fulfilled') { errors.push(i < pr.remotive.length ? 'Remotive' : 'Arbeitnow'); return; }
-    if (i < pr.remotive.length) (r.value.jobs || []).forEach(j => items.push({ id: 'r' + j.id, title: j.title, company: j.company_name, location: j.candidate_required_location || 'Remote', date: j.publication_date, url: j.url, tags: j.tags, source: 'Remotive', text: plain(j.description) }));
-    else (r.value.data || []).forEach(j => items.push({ id: 'a' + j.slug, title: j.title, company: j.company_name, location: j.location, date: j.created_at ? j.created_at * 1000 : null, url: j.url, tags: j.tags, source: 'Arbeitnow', text: plain(j.description) }));
+    if (i < pr.remotive.length) (r.value.jobs || []).forEach(j => items.push({ id: 'r' + j.id, title: j.title, company: j.company_name, location: j.candidate_required_location || 'Remote', date: j.publication_date, url: j.url, tags: j.tags, source: 'Remotive', remote: true, text: plain(j.description) }));
+    else (r.value.data || []).forEach(j => items.push({ id: 'a' + j.slug, title: j.title, company: j.company_name, location: j.location, date: j.created_at ? j.created_at * 1000 : null, url: j.url, tags: j.tags, source: 'Arbeitnow', remote: !!j.remote, text: plain(j.description) }));
   });
   const seen = new Set();
   const out = items.filter(j => !seen.has(j.id) && seen.add(j.id) && pr.accept(j))
