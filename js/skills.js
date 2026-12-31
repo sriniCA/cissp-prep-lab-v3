@@ -125,6 +125,34 @@ export const SKILLS = [
       { q: 'Tell me about a time you pushed back on a business request for security reasons.', a: 'Use STAR: situation, the risk, options you offered (secure alternative), outcome measured in business terms.' },
       { q: 'How do you balance security with user experience?', a: 'Risk-based controls, SSO and passwordless to reduce friction, pilot with feedback, and measure both security and support metrics.' },
       { q: 'Describe a security incident or failure you owned.', a: 'Be candid: what happened, your response, root cause, what changed afterwards — focus on learning and prevention.' } ] },
+  { id: 'threat', name: 'Threat Modeling & Threat Intelligence', group: 'Operations', dom: [R, O, T],
+    kw: ['threat modeling', 'threat model', 'mitre', 'att&ck', 'threat intelligence', 'stride', 'attack surface', 'threat actor', 'ttp', 'kill chain'],
+    qs: [
+      { q: 'Walk me through STRIDE on a login service.', a: 'Spoofing (credential stuffing → MFA), Tampering (token/session integrity), Repudiation (audit logging), Information disclosure (TLS, error handling), Denial of service (rate limits/lockout), Elevation of privilege (authorization checks, least privilege).' },
+      { q: 'How do you use MITRE ATT&CK in an IAM program?', a: 'Map identity techniques (valid accounts, credential dumping, token theft, Kerberoasting) to detections and controls, find coverage gaps and prioritize purple-team exercises.' },
+      { q: 'How do you turn threat intel into action?', a: 'Filter for relevance to your assets, convert IOCs/TTPs into detections and blocks, validate by testing, and feed back lessons learned.' } ] },
+  { id: 'endpoint', name: 'Endpoint & Device Management (Intune / MDM)', group: 'Operations', dom: [O, E],
+    kw: ['intune', 'mdm', 'endpoint management', 'endpoint security', 'byod', 'jamf', 'device compliance', 'endpoint protection', 'configuration management', 'hardening', 'cis benchmark', 'laps', 'edr agent'],
+    qs: [
+      { q: 'How do device compliance and conditional access work together?', a: 'MDM reports posture (encryption, OS patch level, EDR running); the IdP uses that signal in conditional access to allow, step-up or block access to apps.' },
+      { q: 'What is a hardening baseline and how do you keep systems on it?', a: 'A vetted secure configuration (e.g. CIS Benchmarks); enforce via GPO/MDM/IaC, scan for drift, track exceptions, and re-baseline on change.' } ] },
+  { id: 'itsm', name: 'ITSM & Change Management (ServiceNow / ITIL)', group: 'Governance', dom: [O, R],
+    kw: ['servicenow', 'itil', 'itsm', 'change management', 'change control', 'jira', 'service desk', 'incident management', 'problem management', 'cmdb', 'ticketing'],
+    qs: [
+      { q: 'Why is change management a security control?', a: 'It provides authorization, impact/risk review, testing, rollback and an audit trail, reducing unauthorized or unstable changes. Emergency changes need retroactive review.' },
+      { q: 'How would you integrate access requests with ServiceNow?', a: 'Catalog items trigger IGA workflows via API, approvals map to owners, fulfillment writes back status and evidence, and the CMDB supplies app ownership.' } ] },
+  { id: 'authz', name: 'Authorization & Policy-as-Code (OPA / XACML / fine-grained)', group: 'IAM', dom: [I, D],
+    kw: ['authorization', 'opa', 'open policy agent', 'xacml', 'policy as code', 'policy-as-code', 'fine-grained', 'entitlement management', 'rebac', 'cedar', 'pdp', 'pep', 'externalized authorization', 'authz'],
+    qs: [
+      { q: 'What are PEP, PDP, PIP and PAP in an authorization architecture?', a: 'Policy Enforcement Point intercepts requests; Policy Decision Point evaluates policy; Policy Information Point supplies attributes; Policy Administration Point manages policies.' },
+      { q: 'Why externalize authorization from application code?', a: 'Consistent, auditable, centrally changeable policy; avoids duplicated logic and enables least privilege at scale. Trade-offs: latency, availability and policy testing.' },
+      { q: 'How would you test authorization policies?', a: 'Unit-test policies with allow/deny cases, run in CI, shadow-mode new policies against real traffic, and add regression tests for past incidents.' } ] },
+  { id: 'iamarch', name: 'IAM Architecture, Migration & Integration', group: 'IAM', dom: [I, E],
+    kw: ['iam architecture', 'identity architecture', 'migration', 'integration', 'onboarding applications', 'application onboarding', 'high availability', 'merger', 'acquisition', 'roadmap', 'design authority', 'reference architecture', 'identity fabric', 'api integration'],
+    qs: [
+      { q: 'How would you plan a migration from on-prem IAM to a cloud IdP?', a: 'Inventory apps/integrations, classify by protocol and risk, pilot with low-risk apps, run both in parallel with sync, migrate in waves with rollback plans and break-glass access, then decommission and verify logs/evidence.' },
+      { q: 'How do you onboard hundreds of applications efficiently?', a: 'Standardize on SAML/OIDC/SCIM, create templates and self-service onboarding, prioritize by risk/usage, and automate testing and documentation.' },
+      { q: 'What would you include in a break-glass design?', a: 'Two or more emergency accounts excluded from conditional access, long random secrets in a sealed vault, alerts on any use, regular testing, and post-use rotation and review.' } ] },
 ];
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

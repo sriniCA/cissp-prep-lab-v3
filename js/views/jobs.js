@@ -4,7 +4,7 @@ import { store } from '../store.js';
 import { SKILLS, analyzeText, JOB_TERMS } from '../skills.js';
 import { startSession } from './quiz.js';
 import { gapAnalysis, composeResume, hasTerm, bulletStarter } from '../resume.js';
-import { readDocument, buildDocx, buildOdt, buildMarkdown } from '../docs.js';
+import { readDocument, buildDocx, buildOdt, buildMarkdown, toBlocks } from '../docs.js';
 
 const FEED_TTL = 6 * 3600e3;       // be gentle with free public APIs
 const MIN_DATA = 8;                 // answers needed in a domain before we trust the accuracy
@@ -196,6 +196,15 @@ function drawPrep(root) {
 }
 
 // ───────────────────────── Resume match & ATS keyword builder ─────────────────────────
+const esc = (s) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Text-based PDF: render clean HTML in a hidden frame and open the print dialog ("Save as PDF").
+function printPdf(text, title) {
+  const body = toBlocks(text).map(b => b.t === 'name' ? `<h1>${esc(b.text)}</h1>` : b.t === 'h' ? `<h2>${esc(b.text)}</h2>` : b.t === 'li' ? `<ul><li>${esc(b.text)}</li></ul>` : `<p>${esc(b.text)}</p>`).join('').replace(/<\/ul><ul>/g, '');
+  const f = h('iframe', { style: { position: 'fixed', width: 0, height: 0, border: 0 }, 'aria-hidden': 'true' });
+  f.srcdoc = `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><style>@page{margin:14mm}body{font:11pt/1.35 Calibri,Arial,sans-serif;color:#000}h1{font-size:20pt;margin:0 0 4px}h2{font-size:12.5pt;text-transform:uppercase;border-bottom:1px solid #777;margin:14px 0 4px;padding-bottom:2px}p{margin:2px 0}ul{margin:2px 0 2px 18px;padding:0}li{margin:1px 0}</style>${body}`;
+  f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
+  document.body.append(f);
+}
 const short = (s) => s.name.split(' (')[0];
 const download = (blob, name) => { const u = URL.createObjectURL(blob); const a = h('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
 
@@ -216,6 +225,7 @@ function drawResume(root, ctx) {
         h('button', { class: 'btn primary', type: 'button', onclick: () => analyze() }, 'Check match & skill gaps'),
         h('button', { class: 'btn ghost', type: 'button', onclick: () => { rsIn.value = ui.resume = ''; store.set('resume', ''); out.replaceChildren(); } }, 'Clear resume')),
       fileMsg, h('p', { class: 'muted' }, '🔒 Your resume never leaves this browser — it’s processed locally and saved only in this browser’s storage.')),
+    versionsCard(rsIn, () => ui.resume, (t) => { rsIn.value = ui.resume = t; store.set('resume', t); }),
     out);
 
   function analyze() {
@@ -277,8 +287,10 @@ function drawResume(root, ctx) {
         h('div', { class: 'row' },
           h('button', { class: 'btn primary', type: 'button', onclick: () => download(buildDocx(ta.value), nm('docx')) }, '⬇ Word (.docx)'),
           h('button', { class: 'btn primary', type: 'button', onclick: () => download(buildOdt(ta.value), nm('odt')) }, '⬇ OpenDocument (.odt)'),
+          h('button', { class: 'btn primary', type: 'button', onclick: () => printPdf(ta.value, nm('pdf').replace(/\.pdf$/, '')) }, '⬇ PDF (print → Save as PDF)'),
           h('button', { class: 'btn', type: 'button', onclick: () => download(new Blob([buildMarkdown(ta.value)], { type: 'text/markdown' }), nm('md')) }, '⬇ Markdown'),
           h('button', { class: 'btn', type: 'button', onclick: () => download(new Blob([ta.value], { type: 'text/plain' }), nm('txt')) }, '⬇ Text'),
+          h('button', { class: 'btn', type: 'button', onclick: () => saveVersion(ta.value, ui.title) }, '💾 Save version'),
           h('button', { class: 'btn ghost', type: 'button', onclick: () => { navigator.clipboard?.writeText(ta.value).then(() => toast('Copied')); } }, 'Copy')),
         groupsSel.length ? h('div', {}, h('h2', { style: { marginTop: '14px' } }, 'Back it up in your experience bullets'),
           h('p', { class: 'muted' }, 'Keywords carry more weight (and survive interviews) when they appear in accomplishments. Fill in the brackets with your real numbers and add under the relevant job:'),
@@ -287,4 +299,24 @@ function drawResume(root, ctx) {
     }
     out.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+}
+
+// Saved resume versions (per job / role), stored locally.
+const VKEY = 'resumeVersions';
+function saveVersion(text, title) {
+  const name = prompt('Name this version (e.g. “Okta – Acme Corp”):', title || 'Tailored resume'); if (!name) return;
+  const list = store.get(VKEY, []); list.unshift({ id: Date.now() + Math.random(), name: name.slice(0, 80), date: Date.now(), text }); store.set(VKEY, list.slice(0, 25));
+  toast('Version saved'); document.dispatchEvent(new Event('cpl-versions'));
+}
+function versionsCard(rsIn, getText, setText) {
+  const box = h('div'); const card = h('section', { class: 'card' }, h('div', { class: 'row between' }, h('h2', {}, 'Saved versions'),
+    h('button', { class: 'btn sm', type: 'button', onclick: () => { if (getText().trim().length < 20) { toast('Nothing to save yet'); return; } saveVersion(getText(), ui.title); } }, '💾 Save current resume')), box);
+  const paint = () => {
+    const list = store.get(VKEY, []);
+    box.replaceChildren(...(list.length ? list.map(v => h('div', { class: 'job' }, h('div', {}, h('strong', {}, v.name), h('div', { class: 'muted' }, new Date(v.date).toLocaleString() + ' · ' + v.text.length.toLocaleString() + ' chars')),
+      h('div', { class: 'row' }, h('button', { class: 'btn sm', type: 'button', onclick: () => { setText(v.text); toast('Loaded into the resume box'); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, 'Load'),
+        h('button', { class: 'btn sm danger-ghost', type: 'button', onclick: () => { if (confirm('Delete “' + v.name + '”?')) { store.set(VKEY, store.get(VKEY, []).filter(x => x.id !== v.id)); paint(); } } }, 'Delete')))) : [h('p', { class: 'muted' }, 'Save tailored resumes per job so you can reuse them. Stored only in this browser — back up via Progress → Export.')]));
+  };
+  const on = () => card.isConnected ? paint() : document.removeEventListener('cpl-versions', on);
+  document.addEventListener('cpl-versions', on); paint(); return card;
 }
