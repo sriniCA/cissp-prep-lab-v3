@@ -3,6 +3,8 @@ import { DOMAINS, domainByKey, getQuestions } from '../data.js';
 import { store } from '../store.js';
 import { SKILLS, analyzeText, JOB_TERMS } from '../skills.js';
 import { startSession } from './quiz.js';
+import { gapAnalysis, composeResume, hasTerm, bulletStarter } from '../resume.js';
+import { readDocument, buildDocx, buildOdt, buildMarkdown } from '../docs.js';
 
 const FEED_TTL = 6 * 3600e3;       // be gentle with free public APIs
 const MIN_DATA = 8;                 // answers needed in a domain before we trust the accuracy
@@ -10,14 +12,14 @@ const HANDS_ON = new Set(['tools', 'automation', 'pam', 'iga', 'directory', 'clo
 const LI = 'https://www.linkedin.com/jobs/';
 const SEARCHES = ['IAM Engineer', 'Identity and Access Management', 'CISSP', 'Privileged Access Management', 'IAM Analyst', 'Identity Governance', 'Okta', 'SailPoint', 'CyberArk', 'Security Architect IAM'];
 
-const ui = { tab: 'find', location: '', recency: 'r604800', text: store.get('jobDraft', ''), jobRef: store.get('jobRef', ''), title: '' };
+const ui = { tab: 'find', location: '', recency: 'r604800', text: store.get('jobDraft', ''), jobRef: store.get('jobRef', ''), title: '', resume: store.get('resume', '') };
 
 export async function renderJobs(root, nav) {
   const body = h('div'); const tabs = h('div', { class: 'seg', role: 'tablist' });
-  const defs = [['find', 'Find jobs'], ['analyze', 'Analyze a job'], ['prep', 'Interview prep']];
+  const defs = [['find', 'Find jobs'], ['analyze', 'Analyze a job'], ['resume', 'Resume match'], ['prep', 'Interview prep']];
   const draw = () => {
     tabs.replaceChildren(...defs.map(([k, l]) => h('button', { class: 'seg-btn' + (ui.tab === k ? ' on' : ''), role: 'tab', 'aria-selected': ui.tab === k, type: 'button', onclick: () => { ui.tab = k; draw(); } }, l)));
-    ({ find: drawFind, analyze: drawAnalyze, prep: drawPrep })[ui.tab](body, { nav, go: (t) => { ui.tab = t; draw(); window.scrollTo({ top: 0 }); } });
+    ({ find: drawFind, analyze: drawAnalyze, resume: drawResume, prep: drawPrep })[ui.tab](body, { nav, go: (t) => { ui.tab = t; draw(); window.scrollTo({ top: 0 }); } });
   };
   root.replaceChildren(h('h1', {}, 'Jobs'), h('p', { class: 'muted' }, 'Find IAM / CISSP roles, see what to focus on from the job description, and prep for interviews skill by skill.'), tabs, body);
   draw();
@@ -191,4 +193,98 @@ function drawPrep(root) {
   root.replaceChildren(h('p', { class: 'muted' }, `${SKILLS.reduce((n, s) => n + s.qs.length, 0)} questions across ${SKILLS.length} skill areas. Answer out loud first, then reveal the key points.`),
     h('div', { class: 'toolbar' }, search, sel), h('div', { class: 'row' }, random), card, list);
   paint();
+}
+
+// ───────────────────────── Resume match & ATS keyword builder ─────────────────────────
+const short = (s) => s.name.split(' (')[0];
+const download = (blob, name) => { const u = URL.createObjectURL(blob); const a = h('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
+
+function drawResume(root, ctx) {
+  const out = h('div');
+  const jdIn = h('textarea', { rows: 6, placeholder: 'Paste the job description (shared with the “Analyze a job” tab)…', 'aria-label': 'Job description', oninput: e => { ui.text = e.target.value; store.set('jobDraft', ui.text); } }, ui.text);
+  const rsIn = h('textarea', { rows: 12, placeholder: 'Paste your resume text here, or upload a file…', 'aria-label': 'Resume text', oninput: e => { ui.resume = e.target.value; store.set('resume', ui.resume); } }, ui.resume);
+  const fileMsg = h('p', { class: 'muted', role: 'status' }, 'Upload .docx, .odt, .txt or .md. For a PDF, copy its text and paste it above.');
+  const file = h('input', { type: 'file', accept: '.txt,.md,.docx,.odt,text/plain', hidden: true, onchange: async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { rsIn.value = ui.resume = await readDocument(f); store.set('resume', ui.resume); fileMsg.textContent = `Loaded ${f.name} (${ui.resume.length.toLocaleString()} characters). Check the text looks right.`; }
+    catch (err) { fileMsg.textContent = err.message; } e.target.value = ''; } });
+
+  root.replaceChildren(
+    h('section', { class: 'card' }, h('h2', {}, '1 · Job description'), jdIn,
+      h('h2', { style: { marginTop: '14px' } }, '2 · Your resume'), rsIn,
+      h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, '📄 Upload resume'), file,
+        h('button', { class: 'btn primary', type: 'button', onclick: () => analyze() }, 'Check match & skill gaps'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => { rsIn.value = ui.resume = ''; store.set('resume', ''); out.replaceChildren(); } }, 'Clear resume')),
+      fileMsg, h('p', { class: 'muted' }, '🔒 Your resume never leaves this browser — it’s processed locally and saved only in this browser’s storage.')),
+    out);
+
+  function analyze() {
+    if (ui.text.trim().length < 80) { toast('Paste the job description first'); return; }
+    if (ui.resume.trim().length < 80) { toast('Paste or upload your resume first'); return; }
+    const g = gapAnalysis(ui.text, ui.resume);
+    if (!g.skills.length) { out.replaceChildren(h('div', { class: 'card' }, h('p', {}, 'No known security skills detected in the job description.'))); return; }
+    const verdict = g.score >= 75 ? ['Strong match — likely to pass keyword screening.', 'good'] : g.score >= 50 ? ['Moderate match — add the missing keywords you genuinely have.', 'mid'] : ['Low match — at real risk of being filtered out by an ATS.', 'bad'];
+    const picked = new Set(); const boxes = [];
+    const chipSt = { covered: ['✔ Covered', 'good'], partial: ['◐ Partial', 'mid'], missing: ['✘ Missing', 'bad'] };
+
+    const groups = g.skills.filter(s => s.terms.some(t => !t.in)).map(s => {
+      const miss = s.terms.filter(t => !t.in).map(t => t.term);
+      const cbs = miss.map(t => { const cb = h('input', { type: 'checkbox', onchange: () => { cb.checked ? picked.add(t) : picked.delete(t); } }); cb._t = t; boxes.push(cb); return h('label', { class: 'check inline' }, cb, ' ', t); });
+      return h('div', { class: 'grp' }, h('div', { class: 'row between' }, h('strong', {}, short(s.skill)),
+        h('button', { class: 'btn sm ghost', type: 'button', onclick: () => cbs.forEach(l => { const c = l.firstChild; c.checked = true; picked.add(c._t); }) }, 'I have all of these')),
+        s.synonym ? h('p', { class: 'muted' }, 'You mention this area with different wording — add the exact phrase below so keyword scanners catch it.') : null,
+        h('div', { class: 'checks tight' }, cbs));
+    });
+    const certIn = (v) => h('label', { class: 'check inline' }, h('input', { type: 'radio', name: 'cert', value: v, checked: v === 'none' }), ' ', { none: 'Don’t add', have: 'I hold the CISSP', pursuing: 'I’m pursuing it (exam planned)' }[v]);
+    const titleIn = h('input', { type: 'search', placeholder: 'Target title, e.g. IAM Engineer', value: ui.title || '', 'aria-label': 'Target job title' });
+    const sumCb = h('input', { type: 'checkbox' });
+    const result = h('div');
+
+    out.replaceChildren(
+      h('section', { class: 'card' }, h('h2', {}, 'ATS keyword match'),
+        h('div', { class: 'row' }, h('div', { class: 'ring', style: { '--p': g.score } }, h('span', {}, g.score + '%')), h('div', {}, h('strong', {}, verdict[0]), h('p', { class: 'muted' }, `Exact JD phrasing found: ${g.exact}% of keywords. ATS products differ — treat this as an estimate, not a guarantee.`))),
+        bar(g.score, verdict[1])),
+      h('section', { class: 'card' }, h('h2', {}, 'Skill gap by area'),
+        g.skills.map(s => h('div', { class: 'gaprow' }, h('span', { class: 'chip', style: { '--hue': { covered: 140, partial: 40, missing: 5 }[s.status] } }, chipSt[s.status][0]),
+          h('strong', {}, short(s.skill)), h('span', { class: 'muted' }, ' ' + s.terms.map(t => (t.in ? '✔ ' : '✘ ') + t.term).join('  '))))),
+      groups.length ? h('section', { class: 'card' }, h('h2', {}, 'Add the skills you genuinely have'),
+        h('p', { class: 'warn' }, '⚠ Only tick skills you have real experience with and could discuss in an interview. Padding a resume with skills you don’t have fails at the screening call (and can get offers rescinded). The tool adds plain, visible text only — no hidden or white text.'),
+        groups, h('h2', { style: { marginTop: '16px' } }, 'CISSP'), h('div', { class: 'checks tight' }, ['none', 'have', 'pursuing'].map(certIn)),
+        h('div', { class: 'toolbar', style: { marginTop: '12px' } }, titleIn, h('label', { class: 'check inline' }, sumCb, ' Add a keyword-rich summary (if you have none)')),
+        h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: build }, 'Build updated resume'))) : h('section', { class: 'card' }, h('p', {}, '✅ Your resume already contains every keyword from this job description.'),
+        h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: build }, 'Prepare export'))),
+      result,
+      h('section', { class: 'card' }, h('h2', {}, 'Getting past the bots'), h('ul', { class: 'facts' }, [
+        'Mirror the job’s exact wording (e.g. “Identity and Access Management (IAM)”) — write both the full term and the acronym once.',
+        'Use standard headings (Summary, Skills, Experience, Education, Certifications); avoid tables, text boxes, columns, headers/footers and images.',
+        'Submit .docx (or a text-based PDF); put keywords in your Skills section and inside experience bullets with real results.',
+        'Put the target job title near the top when it honestly matches your background.',
+        'Tailor per job — the same resume rarely scores well everywhere.'].map(t => h('li', {}, t)))));
+
+    function build() {
+      const cert = (out.querySelector('input[name=cert]:checked') || { value: 'none' }).value;
+      const groupsSel = g.skills.map(s => ({ label: short(s.skill), terms: s.terms.filter(t => picked.has(t.term)).map(t => t.term), skill: s.skill })).filter(x => x.terms.length);
+      const covered = g.skills.flatMap(s => s.terms.filter(t => t.in).map(t => t.term));
+      ui.title = titleIn.value.trim();
+      const text = composeResume(ui.resume, { groups: groupsSel, cert, summary: sumCb.checked, title: ui.title, summaryTerms: [...covered, ...groupsSel.flatMap(x => x.terms)] });
+      const ta = h('textarea', { rows: 22, 'aria-label': 'Updated resume text', oninput: () => update() });
+      ta.value = text;
+      const scoreEl = h('strong', {});
+      const update = () => { const s = gapAnalysis(ui.text, ta.value).score; scoreEl.textContent = `${g.score}% → ${s}%`; };
+      const nm = (ext) => `resume-${(ui.title || 'ats').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.${ext}`;
+      result.replaceChildren(h('section', { class: 'card' }, h('h2', {}, 'Updated resume (editable)'),
+        h('p', { class: 'muted' }, 'Keyword match: ', scoreEl, '. Review and edit freely — the score updates as you type. Exports use clean, ATS-friendly formatting.'), ta,
+        h('div', { class: 'row' },
+          h('button', { class: 'btn primary', type: 'button', onclick: () => download(buildDocx(ta.value), nm('docx')) }, '⬇ Word (.docx)'),
+          h('button', { class: 'btn primary', type: 'button', onclick: () => download(buildOdt(ta.value), nm('odt')) }, '⬇ OpenDocument (.odt)'),
+          h('button', { class: 'btn', type: 'button', onclick: () => download(new Blob([buildMarkdown(ta.value)], { type: 'text/markdown' }), nm('md')) }, '⬇ Markdown'),
+          h('button', { class: 'btn', type: 'button', onclick: () => download(new Blob([ta.value], { type: 'text/plain' }), nm('txt')) }, '⬇ Text'),
+          h('button', { class: 'btn ghost', type: 'button', onclick: () => { navigator.clipboard?.writeText(ta.value).then(() => toast('Copied')); } }, 'Copy')),
+        groupsSel.length ? h('div', {}, h('h2', { style: { marginTop: '14px' } }, 'Back it up in your experience bullets'),
+          h('p', { class: 'muted' }, 'Keywords carry more weight (and survive interviews) when they appear in accomplishments. Fill in the brackets with your real numbers and add under the relevant job:'),
+          h('ul', { class: 'facts' }, groupsSel.map(x => h('li', {}, bulletStarter(x.skill, x.terms))))) : null));
+      update(); result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }

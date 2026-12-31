@@ -132,3 +132,6 @@ textarea { width: 100%; font: inherit; padding: 12px; border-radius: 10px; borde
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .chip.skill { --hue: 250; font-weight: 600; }
 .focus { padding-left: 22px; } .focus li { margin: 12px 0; } .focus .btn { margin-top: 6px; }
 .skillq { border-top: 1px solid var(--border); padding: 4px 0; } .qa { margin-left: 14px; } .qa summary { font-weight: 500; }
+.warn { background: color-mix(in srgb, var(--mid) 14%, var(--surface)); border-left: 4px solid var(--mid); padding: 8px 12px; border-radius: 0 10px 10px 0; }
+.grp { border-top: 1px solid var(--border); padding: 8px 0; } .check.inline { display: inline-flex; margin: 2px 6px 2px 0; } .checks.tight { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); margin-top: 4px; }
+.gaprow { padding: 6px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }

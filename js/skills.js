@@ -134,9 +134,9 @@ const compiled = SKILLS.map(s => ({ s, re: new RegExp('(?:^|[^a-z0-9])(' + s.kw.
 export function analyzeText(text) {
   const out = [];
   for (const { s, re } of compiled) {
-    re.lastIndex = 0; const hits = {}; let m, n = 0;
-    while ((m = re.exec(text))) { const k = m[1].toLowerCase(); hits[k] = (hits[k] || 0) + 1; n++; re.lastIndex = m.index + m[0].length - 1; }
-    if (n) out.push({ skill: s, count: n, terms: Object.entries(hits).sort((a, b) => b[1] - a[1]).map(([t]) => t) });
+    re.lastIndex = 0; const hits = {}, form = {}; let m, n = 0;
+    while ((m = re.exec(text))) { const k = m[1].toLowerCase(); hits[k] = (hits[k] || 0) + 1; form[k] ||= m[1]; n++; re.lastIndex = m.index + m[0].length - 1; }
+    if (n) out.push({ skill: s, count: n, terms: Object.entries(hits).sort((a, b) => b[1] - a[1]).map(([t]) => form[t]) });
   }
   return out.sort((a, b) => b.count - a.count);
 }
