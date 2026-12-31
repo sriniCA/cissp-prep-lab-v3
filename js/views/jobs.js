@@ -5,6 +5,8 @@ import { SKILLS, analyzeText, JOB_TERMS } from '../skills.js';
 import { JAVA_SKILLS, JAVA_TERMS, SENIOR_RE, JAVA_SEARCHES } from '../skills-java.js';
 import { startSession } from './quiz.js';
 import { gapAnalysis, composeResume, hasTerm, bulletStarter } from '../resume.js';
+import { addJob, renderTracker } from './tracker.js';
+import { renderMockInterview } from './mockinterview.js';
 import { readDocument, buildDocx, buildOdt, buildMarkdown, toBlocks } from '../docs.js';
 
 const FEED_TTL = 6 * 3600e3;       // be gentle with free public APIs
@@ -27,10 +29,10 @@ const ui = { profile: store.get('jobProfile', 'iam'), seniorOnly: store.get('sen
 
 export async function renderJobs(root, nav) {
   const body = h('div'); const tabs = h('div', { class: 'seg', role: 'tablist' });
-  const defs = [['find', 'Find jobs'], ['analyze', 'Analyze a job'], ['resume', 'Resume match'], ['prep', 'Interview prep']];
+  const defs = [['find', 'Find jobs'], ['analyze', 'Analyze a job'], ['resume', 'Resume match'], ['prep', 'Interview prep'], ['tracker', 'Tracker']];
   const draw = () => {
     tabs.replaceChildren(...defs.map(([k, l]) => h('button', { class: 'seg-btn' + (ui.tab === k ? ' on' : ''), role: 'tab', 'aria-selected': ui.tab === k, type: 'button', onclick: () => { ui.tab = k; draw(); } }, l)));
-    ({ find: drawFind, analyze: drawAnalyze, resume: drawResume, prep: drawPrep })[ui.tab](body, { nav, go: (t) => { ui.tab = t; draw(); window.scrollTo({ top: 0 }); } });
+    ({ find: drawFind, analyze: drawAnalyze, resume: drawResume, prep: drawPrep, tracker: (r) => renderTracker(r) })[ui.tab](body, { nav, go: (t) => { ui.tab = t; draw(); window.scrollTo({ top: 0 }); } });
   };
   const profs = h('div', { class: 'seg profiles', role: 'tablist', 'aria-label': 'Job profile' });
   const intro = h('p', { class: 'muted' });
@@ -123,6 +125,7 @@ function jobCard(j, ctx) {
       j.tags?.length ? h('div', { class: 'tags' }, j.tags.slice(0, 6).map(t => h('span', { class: 'chip' }, t))) : null),
     h('div', { class: 'row' },
       h('button', { class: 'btn sm primary', type: 'button', onclick: () => { ui.text = j.text; ui.title = j.title; ui.jobRef = ''; store.set('jobDraft', ui.text); store.set('jobRef', ''); ctx.go('analyze'); } }, 'Analyze'),
+      h('button', { class: 'btn sm', type: 'button', onclick: () => addJob({ title: j.title, company: j.company, location: j.location, url: j.url, profile: ui.profile }) }, '＋ Track'),
       j.url.startsWith('https://') && h('a', { class: 'btn sm', href: j.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open ↗')));
 }
 
@@ -178,6 +181,9 @@ function drawAnalyze(root, ctx) {
       h('h2', {}, '1 · Job ID (optional)'), h('div', { class: 'toolbar' }, idIn, openBtn), idMsg,
       h('h2', { style: { marginTop: '14px' } }, '2 · Paste the job description'), ta,
       h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: () => run() }, (P().id === 'java' ? 'Analyze this job' : 'Analyze against my results')),
+        h('button', { class: 'btn', type: 'button', onclick: () => {
+          const title = prompt('Job title to save:', ui.title || ''); if (!title) return; const company = prompt('Company (optional):', '') || '';
+          addJob({ title, company, url: ui.jobRef ? `${LI}view/${ui.jobRef}/` : '', profile: ui.profile, notes: ui.text.slice(0, 0) }); } }, '＋ Save to tracker'),
         h('button', { class: 'btn ghost', type: 'button', onclick: () => { ta.value = ''; ui.text = ''; store.set('jobDraft', ''); result.replaceChildren(); } }, 'Clear'))),
     result);
 
@@ -278,7 +284,7 @@ function drawPrep(root) {
     if (q) list.querySelectorAll('details.skillq').forEach(d => d.open = true);
   }
   root.replaceChildren(h('p', { class: 'muted' }, `${SK.reduce((n, s) => n + s.qs.length, 0)} questions across ${SK.length} skill areas. Answer out loud first, then reveal the key points.`),
-    h('div', { class: 'toolbar' }, search, sel), h('div', { class: 'row' }, random), card, list);
+    h('div', { class: 'toolbar' }, search, sel), h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: () => renderMockInterview(root, { skills: SK, profile: ui.profile, detectedIds: ui.text.trim().length >= 80 ? analyzeText(ui.text, SK).map(d => d.skill.id) : [], onExit: () => drawPrep(root) }) }, '🎤 Timed mock interview'), random), card, list);
   paint();
 }
 
