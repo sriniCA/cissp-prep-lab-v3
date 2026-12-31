@@ -6,6 +6,7 @@ import { renderRun, renderResults, stopTimer } from './views/quiz.js';
 import { renderConcepts } from './views/concepts.js';
 import { renderAcronyms } from './views/acronyms.js';
 import { renderProgress } from './views/progress.js';
+import { renderJobs } from './views/jobs.js';
 
 const ROUTES = {
   '/':          { label: 'Home',     icon: '🏠', view: r => renderHome(r, nav) },
@@ -13,6 +14,7 @@ const ROUTES = {
   '/practice':  { label: 'Practice', icon: '🎯', view: r => renderSetup(r, nav, 'practice') },
   '/concepts':  { label: 'Concepts', icon: '📚', view: r => renderConcepts(r) },
   '/acronyms':  { label: 'Acronyms', icon: '🃏', view: r => renderAcronyms(r) },
+  '/jobs':      { label: 'Jobs',     icon: '💼', view: r => renderJobs(r, nav) },
   '/progress':  { label: 'Progress', icon: '📈', view: r => renderProgress(r, nav) },
   '/run':       { hidden: true, view: r => renderRun(r, nav) },
   '/results':   { hidden: true, view: r => renderResults(r, nav) },

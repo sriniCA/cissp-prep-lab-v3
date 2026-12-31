@@ -124,3 +124,11 @@ input[type=search] { width: 100%; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media print { .topbar, .tabbar, .btn { display: none; } }
+
+/* Jobs */
+.searches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .toolbar select { flex: none; }
+textarea { width: 100%; font: inherit; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); resize: vertical; }
+.job { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--border); } .job .row { margin: 0; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .chip.skill { --hue: 250; font-weight: 600; }
+.focus { padding-left: 22px; } .focus li { margin: 12px 0; } .focus .btn { margin-top: 6px; }
+.skillq { border-top: 1px solid var(--border); padding: 4px 0; } .qa { margin-left: 14px; } .qa summary { font-weight: 500; }

@@ -27,6 +27,7 @@ export async function renderHome(root, nav) {
       tile('🎯', 'Practice', 'Pick domains, instant feedback & explanations', '#/practice'),
       tile('📚', 'Key concepts', 'Domain-by-domain study notes', '#/concepts'),
       tile('🃏', 'Acronyms', 'Reference list and flashcards', '#/acronyms'),
+      tile('💼', 'Jobs', 'Latest IAM/CISSP roles, focus areas & interview prep', '#/jobs'),
       tile('📈', 'Progress', 'Scores, history & weak spots', '#/progress')),
     h('section', {}, h('h2', {}, 'Quick domain test'), h('p', { class: 'muted' }, '10 random questions. Tap a domain to start.'),
       h('div', { class: 'domgrid' }, DOMAINS.map(d => {

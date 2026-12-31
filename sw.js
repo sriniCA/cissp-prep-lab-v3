@@ -1,9 +1,9 @@
 // Offline-first service worker: precache the app shell, then cache-first with background refresh.
-const VERSION = 'v3.0.0';
+const VERSION = 'v3.1.0';
 const CACHE = 'cpl-' + VERSION;
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'css/styles.css',
   'js/main.js', 'js/util.js', 'js/store.js', 'js/data.js',
-  'js/views/home.js', 'js/views/setup.js', 'js/views/quiz.js', 'js/views/concepts.js', 'js/views/acronyms.js', 'js/views/progress.js',
+  'js/views/home.js', 'js/views/setup.js', 'js/views/quiz.js', 'js/views/concepts.js', 'js/views/acronyms.js', 'js/views/progress.js', 'js/views/jobs.js', 'js/skills.js',
   'data/questions.json', 'data/concepts.json', 'data/acronyms.json'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
