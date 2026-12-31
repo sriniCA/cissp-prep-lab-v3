@@ -6,8 +6,8 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const hasTerm = (text, term) => new RegExp('(?:^|[^a-z0-9])' + esc(term) + '(?=$|[^a-z0-9])', 'i').test(text);
 
 // Compare a job description with a resume. Returns score + per-skill coverage + missing terms.
-export function gapAnalysis(jd, resume) {
-  const detected = analyzeText(jd), resumeSkills = new Set(analyzeText(resume).map(d => d.skill.id));
+export function gapAnalysis(jd, resume, list) {
+  const detected = analyzeText(jd, list), resumeSkills = new Set(analyzeText(resume, list).map(d => d.skill.id));
   let total = 0, found = 0;
   const skills = detected.map(d => {
     const terms = d.terms.map(t => ({ term: t, in: hasTerm(resume, t) }));

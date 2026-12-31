@@ -137,3 +137,5 @@ textarea { width: 100%; font: inherit; padding: 12px; border-radius: 10px; borde
 .gaprow { padding: 6px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .lirow { margin: 10px 0 4px; } .lirow .searches { margin-top: 6px; }
 .region { margin: 10px 0; } .region > summary { font-size: 1.05rem; padding: 8px 0; border-bottom: 2px solid var(--border); } .area { margin: 6px 0 6px 10px; } .area > summary { color: var(--primary); }
+.profiles { margin: 4px 0 8px; display: flex; flex-wrap: wrap; } .drow.rate { grid-template-columns: 1fr 190px 1fr; } .drow.rate select { min-height: 38px; }
+@media (max-width: 700px) { .drow.rate { grid-template-columns: 1fr; } .drow.rate .dpct { text-align: left; } }

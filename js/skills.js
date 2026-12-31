@@ -156,12 +156,13 @@ export const SKILLS = [
 ];
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const compiled = SKILLS.map(s => ({ s, re: new RegExp('(?:^|[^a-z0-9])(' + s.kw.map(esc).join('|') + ')(?=$|[^a-z0-9])', 'gi') }));
+const cache = new WeakMap();
+const compile = (list) => { if (!cache.has(list)) cache.set(list, list.map(s => ({ s, re: new RegExp('(?:^|[^a-z0-9])(' + [...s.kw].sort((a, b) => b.length - a.length).map(esc).join('|') + ')(?=$|[^a-z0-9])', 'gi') }))); return cache.get(list); };
 
 // Returns detected skills with hit counts + matched terms, sorted by importance.
-export function analyzeText(text) {
+export function analyzeText(text, list = SKILLS) {
   const out = [];
-  for (const { s, re } of compiled) {
+  for (const { s, re } of compile(list)) {
     re.lastIndex = 0; const hits = {}, form = {}; let m, n = 0;
     while ((m = re.exec(text))) { const k = m[1].toLowerCase(); hits[k] = (hits[k] || 0) + 1; form[k] ||= m[1]; n++; re.lastIndex = m.index + m[0].length - 1; }
     if (n) out.push({ skill: s, count: n, terms: Object.entries(hits).sort((a, b) => b[1] - a[1]).map(([t]) => form[t]) });

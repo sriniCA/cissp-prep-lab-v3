@@ -2,6 +2,7 @@ import { h, pct, bar, toast, shuffle } from '../util.js';
 import { DOMAINS, domainByKey, getQuestions } from '../data.js';
 import { store } from '../store.js';
 import { SKILLS, analyzeText, JOB_TERMS } from '../skills.js';
+import { JAVA_SKILLS, JAVA_TERMS, SENIOR_RE, JAVA_SEARCHES } from '../skills-java.js';
 import { startSession } from './quiz.js';
 import { gapAnalysis, composeResume, hasTerm, bulletStarter } from '../resume.js';
 import { readDocument, buildDocx, buildOdt, buildMarkdown, toBlocks } from '../docs.js';
@@ -12,7 +13,17 @@ const HANDS_ON = new Set(['tools', 'automation', 'pam', 'iga', 'directory', 'clo
 const LI = 'https://www.linkedin.com/jobs/';
 const SEARCHES = ['IAM Engineer', 'Identity and Access Management', 'CISSP', 'Privileged Access Management', 'IAM Analyst', 'Identity Governance', 'Okta', 'SailPoint', 'CyberArk', 'Security Architect IAM'];
 
-const ui = { tab: 'find', location: '', recency: 'r604800', text: store.get('jobDraft', ''), jobRef: store.get('jobRef', ''), title: '', resume: store.get('resume', '') };
+// Java feed precision: a real Java-stack signal AND an engineering-type title (descriptions often mention Java in passing).
+const JAVA_SIGNAL = /\b(java|spring boot|spring|j2ee|jakarta|jvm|kotlin|hibernate)\b/i, ENG_TITLE = /\b(developer|engineer|architect|programmer|software|full[- ]?stack|tech(nical)? lead|swe|sde)\b/i;
+const acceptJava = (x) => ENG_TITLE.test(x.title) && JAVA_SIGNAL.test(`${x.title} ${(x.tags || []).join(' ')} ${x.text.slice(0, 2000)}`) && !/\b(ruby|rails|php|\.net|golang|ios|android)\b/i.test(x.title);
+const PROFILES = {
+  iam:  { id: 'iam',  label: '🔐 IAM / CISSP', skills: SKILLS, terms: JOB_TERMS, accept: (x) => JOB_TERMS.test(`${x.title} ${(x.tags || []).join(' ')} ${x.text.slice(0, 1500)}`), searches: SEARCHES, remotive: ['identity', 'security'], hasCert: true, senior: false, exp: '', defaultTitle: 'Identity and Access Management professional',
+    intro: 'Find IAM / CISSP roles, see what to focus on from the job description, and prep for interviews skill by skill.', qPlaceholder: 'Search questions (e.g. SAML, Kerberos)…' },
+  java: { id: 'java', label: '☕ Java Full Stack (Sr)', skills: JAVA_SKILLS, terms: JAVA_TERMS, accept: acceptJava, searches: JAVA_SEARCHES, remotive: ['java', 'full stack'], hasCert: false, senior: true, exp: '4', defaultTitle: 'Senior Java Full Stack Engineer',
+    intro: 'Find senior Java full-stack roles, see which skills each job stresses, rate yourself, and prep for interviews skill by skill.', qPlaceholder: 'Search questions (e.g. Kafka, Spring, N+1)…' },
+};
+const P = () => PROFILES[ui.profile] || PROFILES.iam;
+const ui = { profile: store.get('jobProfile', 'iam'), seniorOnly: store.get('seniorOnly', true), tab: 'find', location: '', recency: 'r604800', text: store.get('jobDraft', ''), jobRef: store.get('jobRef', ''), title: '', resume: store.get('resume', '') };
 
 export async function renderJobs(root, nav) {
   const body = h('div'); const tabs = h('div', { class: 'seg', role: 'tablist' });
@@ -21,12 +32,19 @@ export async function renderJobs(root, nav) {
     tabs.replaceChildren(...defs.map(([k, l]) => h('button', { class: 'seg-btn' + (ui.tab === k ? ' on' : ''), role: 'tab', 'aria-selected': ui.tab === k, type: 'button', onclick: () => { ui.tab = k; draw(); } }, l)));
     ({ find: drawFind, analyze: drawAnalyze, resume: drawResume, prep: drawPrep })[ui.tab](body, { nav, go: (t) => { ui.tab = t; draw(); window.scrollTo({ top: 0 }); } });
   };
-  root.replaceChildren(h('h1', {}, 'Jobs'), h('p', { class: 'muted' }, 'Find IAM / CISSP roles, see what to focus on from the job description, and prep for interviews skill by skill.'), tabs, body);
-  draw();
+  const profs = h('div', { class: 'seg profiles', role: 'tablist', 'aria-label': 'Job profile' });
+  const intro = h('p', { class: 'muted' });
+  const drawProfiles = () => {
+    profs.replaceChildren(...Object.values(PROFILES).map(pr => h('button', { class: 'seg-btn' + (ui.profile === pr.id ? ' on' : ''), role: 'tab', 'aria-selected': ui.profile === pr.id, type: 'button',
+      onclick: () => { if (ui.profile === pr.id) return; ui.profile = pr.id; store.set('jobProfile', pr.id); ui.text = ''; ui.title = ''; store.set('jobDraft', ''); drawProfiles(); draw(); } }, pr.label)));
+    intro.textContent = P().intro;
+  };
+  root.replaceChildren(h('h1', {}, 'Jobs'), profs, intro, tabs, body);
+  drawProfiles(); draw();
 }
 
 // ───────────────────────── Find jobs ─────────────────────────
-const liSearch = (kw, loc) => `${LI}search/?keywords=${encodeURIComponent(kw)}${loc ? '&location=' + encodeURIComponent(loc) : ''}${ui.recency ? '&f_TPR=' + ui.recency : ''}&sortBy=DD`;
+const liSearch = (kw, loc) => `${LI}search/?keywords=${encodeURIComponent(kw)}${loc ? '&location=' + encodeURIComponent(loc) : ''}${ui.recency ? '&f_TPR=' + ui.recency : ''}${P().exp ? '&f_E=' + P().exp : ''}&sortBy=DD`;
 
 // Location classification: USA (Dallas–Fort Worth first, then remote/US-eligible, then by state) vs Others (by country/region).
 const STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DC: 'Washington, D.C.', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
@@ -60,9 +78,9 @@ function drawFind(root, ctx) {
   const links = h('div');
   const row = (label, loc, kws) => h('div', { class: 'lirow' }, h('strong', {}, label), h('div', { class: 'searches' }, kws.map(k => h('a', { class: 'btn sm', href: liSearch(k, loc), target: '_blank', rel: 'noopener noreferrer' }, k + ' ↗'))));
   const paintLinks = () => links.replaceChildren(
-    row('📍 Dallas–Fort Worth, TX', 'Dallas-Fort Worth, Texas, United States', SEARCHES),
-    row('🇺🇸 United States', 'United States', SEARCHES.slice(0, 6)),
-    row('🌍 Others' + (ui.location ? ' — ' + ui.location : ' (type a location above)'), ui.location || '', ui.location ? SEARCHES.slice(0, 6) : []));
+    row('📍 Dallas–Fort Worth, TX', 'Dallas-Fort Worth, Texas, United States', P().searches),
+    row('🇺🇸 United States', 'United States', P().searches.slice(0, 6)),
+    row('🌍 Others' + (ui.location ? ' — ' + ui.location : ' (type a location above)'), ui.location || '', ui.location ? P().searches.slice(0, 6) : []));
   const feed = h('div', { id: 'feed' });
 
   const loc = h('input', { type: 'search', placeholder: 'Other location (e.g. London, Toronto, Remote EMEA)', value: ui.location, 'aria-label': 'Other location', oninput: e => { ui.location = e.target.value.trim(); paintLinks(); } });
@@ -76,13 +94,15 @@ function drawFind(root, ctx) {
       h('p', { class: 'muted' }, 'LinkedIn doesn’t allow other sites to pull its listings, so these buttons open LinkedIn with a ready-made search sorted by most recent. Log in there for full results.'),
       h('div', { class: 'toolbar' }, loc, rec), links),
     h('section', { class: 'card' },
-      h('div', { class: 'row between' }, h('h2', {}, 'Live IAM / CISSP listings'), h('button', { class: 'btn sm', type: 'button', id: 'refresh' }, '↻ Refresh')),
-      h('p', { class: 'muted' }, 'Pulled in your browser from open job feeds (Remotive and Arbeitnow), filtered for IAM / identity / CISSP / PAM terms and grouped by location. Cached for 6 hours.'),
+      h('div', { class: 'row between' }, h('h2', {}, 'Live ' + (P().id === 'java' ? 'Java full-stack' : 'IAM / CISSP') + ' listings'), h('button', { class: 'btn sm', type: 'button', id: 'refresh' }, '↻ Refresh')),
+      h('p', { class: 'muted' }, 'Pulled in your browser from open job feeds (Remotive and Arbeitnow), filtered for ' + (P().id === 'java' ? 'Java / Spring / full-stack' : 'IAM / identity / CISSP / PAM') + ' terms and grouped by location. Cached for 6 hours.'),
+      P().senior ? h('label', { class: 'check inline' }, h('input', { type: 'checkbox', checked: ui.seniorOnly, onchange: e => { ui.seniorOnly = e.target.checked; store.set('seniorOnly', ui.seniorOnly); load(false); } }), ' Senior / Lead / Staff / Principal / Architect roles only') : null,
       feed));
   const btn = root.querySelector('#refresh');
   const load = async (force) => {
     feed.replaceChildren(h('p', { class: 'muted' }, 'Loading latest jobs…'));
-    const { items, errors, t } = await getFeed(force);
+    const got = await getFeed(force), errors = got.errors, t = got.t; let items = got.items;
+    if (P().senior && ui.seniorOnly) { const n = items.length; items = items.filter(x => SENIOR_RE.test(x.title)); if (!items.length && n) { feed.replaceChildren(h('p', { class: 'muted' }, `${n} matching listings found, but none have a senior-level title. Untick the filter above to see them, or use the LinkedIn buttons.`)); return; } }
     if (!items.length) { feed.replaceChildren(h('p', { class: 'muted' }, errors.length ? 'Couldn’t reach the job feeds (' + errors.join('; ') + '). Your network may block them — use the LinkedIn buttons above, or paste a description in “Analyze a job”.' : 'No matching IAM/CISSP listings right now. Try again later or use the LinkedIn searches above.')); return; }
     const g = groupJobs(items.slice(0, 120));
     const sect = (icon, title, n, groups, emptyMsg) => h('details', { class: 'region', open: true }, h('summary', {}, h('strong', {}, `${icon} ${title}`), ' ', h('span', { class: 'muted' }, `(${n})`)),
@@ -112,24 +132,24 @@ const plain = (html) => {
   return t.replace(/\s+/g, ' ').trim();
 };
 async function getFeed(force) {
-  const c = store.get('jobsFeed', null);
+  const KEY = ui.profile === 'iam' ? 'jobsFeed' : 'jobsFeed_' + ui.profile, pr = P();
+  const c = store.get(KEY, null);
   if (!force && c && Date.now() - c.t < FEED_TTL) return { ...c, errors: [] };
   if (force && c && Date.now() - c.t < 3600e3) return { ...c, errors: [] }; // at most hourly
   const opt = { signal: AbortSignal.timeout(15000) }, errors = [], items = [];
   const jobs = await Promise.allSettled([
-    fetch('https://remotive.com/api/remote-jobs?search=identity', opt).then(r => r.json()),
-    fetch('https://remotive.com/api/remote-jobs?search=security', opt).then(r => r.json()),
+    ...pr.remotive.map(q => fetch('https://remotive.com/api/remote-jobs?search=' + encodeURIComponent(q), opt).then(r => r.json())),
     fetch('https://www.arbeitnow.com/api/job-board-api', opt).then(r => r.json()),
   ]);
   jobs.forEach((r, i) => {
-    if (r.status !== 'fulfilled') { errors.push(i < 2 ? 'Remotive' : 'Arbeitnow'); return; }
-    if (i < 2) (r.value.jobs || []).forEach(j => items.push({ id: 'r' + j.id, title: j.title, company: j.company_name, location: j.candidate_required_location || 'Remote', date: j.publication_date, url: j.url, tags: j.tags, source: 'Remotive', text: plain(j.description) }));
+    if (r.status !== 'fulfilled') { errors.push(i < pr.remotive.length ? 'Remotive' : 'Arbeitnow'); return; }
+    if (i < pr.remotive.length) (r.value.jobs || []).forEach(j => items.push({ id: 'r' + j.id, title: j.title, company: j.company_name, location: j.candidate_required_location || 'Remote', date: j.publication_date, url: j.url, tags: j.tags, source: 'Remotive', text: plain(j.description) }));
     else (r.value.data || []).forEach(j => items.push({ id: 'a' + j.slug, title: j.title, company: j.company_name, location: j.location, date: j.created_at ? j.created_at * 1000 : null, url: j.url, tags: j.tags, source: 'Arbeitnow', text: plain(j.description) }));
   });
   const seen = new Set();
-  const out = items.filter(j => !seen.has(j.id) && seen.add(j.id) && JOB_TERMS.test(`${j.title} ${(j.tags || []).join(' ')} ${j.text.slice(0, 1500)}`))
+  const out = items.filter(j => !seen.has(j.id) && seen.add(j.id) && pr.accept(j))
     .sort((a, b) => new Date(b.date) - new Date(a.date)).map(j => ({ ...j, text: j.text.slice(0, 8000) }));
-  if (out.length) store.set('jobsFeed', { t: Date.now(), items: out });
+  if (out.length) store.set(KEY, { t: Date.now(), items: out });
   return { items: out, errors: [...new Set(errors)], t: Date.now() };
 }
 
@@ -157,16 +177,17 @@ function drawAnalyze(root, ctx) {
     h('section', { class: 'card' },
       h('h2', {}, '1 · Job ID (optional)'), h('div', { class: 'toolbar' }, idIn, openBtn), idMsg,
       h('h2', { style: { marginTop: '14px' } }, '2 · Paste the job description'), ta,
-      h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: () => run() }, 'Analyze against my results'),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: () => run() }, (P().id === 'java' ? 'Analyze this job' : 'Analyze against my results')),
         h('button', { class: 'btn ghost', type: 'button', onclick: () => { ta.value = ''; ui.text = ''; store.set('jobDraft', ''); result.replaceChildren(); } }, 'Clear'))),
     result);
 
   async function run() {
     const text = ta.value.trim();
     if (text.length < 80) { toast('Paste a longer job description first'); return; }
+    if (P().id === 'java') return runJava(text);
     result.replaceChildren(h('p', { class: 'muted' }, 'Analyzing…'));
     const all = await getQuestions(), stats = store.qstats();
-    const detected = analyzeText(text);
+    const detected = analyzeText(text, P().skills);
     if (!detected.length) { result.replaceChildren(h('div', { class: 'card' }, h('p', {}, 'No known security skills detected. Make sure you pasted the full description.'))); return; }
 
     // Domain need (from JD) vs your accuracy (from test history)
@@ -205,31 +226,58 @@ function drawAnalyze(root, ctx) {
         detected.slice(0, 7).map(d => skillQs(d.skill))));
     result.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  function runJava(text) {
+    const detected = analyzeText(text, JAVA_SKILLS);
+    if (!detected.length) { result.replaceChildren(h('div', { class: 'card' }, h('p', {}, 'No known Java / full-stack skills detected. Make sure you pasted the full description.'))); return; }
+    const ratings = store.get('selfRatings', {});
+    const years = [...text.matchAll(/(\d{1,2})\s*\+?\s*(?:-\s*\d+\s*)?years?/gi)].map(m => +m[1]).filter(n => n > 0 && n < 25);
+    const lead = detected.find(d => d.skill.id === 'leadership'), maxN = Math.max(...detected.map(d => d.count));
+    const focusBox = h('div'), LBL = ['Not rated', 'Beginner', 'Basic', 'Comfortable', 'Strong', 'Expert'];
+    const paintFocus = () => {
+      const r = store.get('selfRatings', {});
+      const rows = detected.map(d => { const v = +r[d.skill.id] || 0; return { d, v, score: d.count * (0.25 + (v ? (5 - v) / 4 : .6)) }; }).filter(x => x.v === 0 || x.v <= 3).sort((a, b) => b.score - a.score).slice(0, 6);
+      focusBox.replaceChildren(rows.length ? h('ol', { class: 'focus' }, rows.map(x => h('li', {}, h('strong', {}, x.d.skill.name), ' — ', h('span', { class: 'muted' }, x.v ? `you rated yourself ${x.v}/5 (${LBL[x.v]}); the JD mentions it ${x.d.count}×` : `not rated yet; the JD mentions it ${x.d.count}×`),
+        h('div', { class: 'muted' }, 'Terms: ' + x.d.terms.join(', ')),
+        h('button', { class: 'btn sm primary', type: 'button', onclick: () => { const el = result.querySelector(`details.skillq[data-skill="${x.d.skill.id}"]`); if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } } }, 'Review interview questions'))))
+        : h('p', {}, '✅ You rated yourself 4+ on every skill this role stresses. Sharpen with system-design practice and the interview questions below.'));
+    };
+    result.replaceChildren(
+      h('section', { class: 'card' }, h('h2', {}, ui.title ? 'Analysis · ' + ui.title : 'Analysis'),
+        h('p', { class: 'muted' }, [years.length ? `Experience asked: ${Math.max(...years)}+ years. ` : '', `${detected.length} skill areas detected.`, lead ? ` Senior-level expectations: ${lead.terms.slice(0, 6).join(', ')}.` : ''].join('')),
+        h('div', { class: 'tags' }, detected.map(d => h('span', { class: 'chip skill', title: d.terms.join(', ') }, `${d.skill.name.split(' (')[0]} ×${d.count}`)))),
+      h('section', { class: 'card' }, h('h2', {}, '🎯 Where to focus (from your self-ratings)'), h('p', { class: 'muted' }, 'Rate yourself honestly below — the focus list updates instantly. Anything under 4/5 that the job stresses is ranked by how often it appears.'), focusBox),
+      h('section', { class: 'card' }, h('h2', {}, 'Rate yourself on what this job asks for'),
+        detected.map(d => h('div', { class: 'drow rate' }, h('span', { class: 'dname' }, d.skill.name + ' · JD weight ' + pct(d.count, maxN) + '%'),
+          h('select', { 'aria-label': 'Your level in ' + d.skill.name, onchange: e => { const r = store.get('selfRatings', {}); if (e.target.value) r[d.skill.id] = +e.target.value; else delete r[d.skill.id]; store.set('selfRatings', r); paintFocus(); } },
+            LBL.map((l, i) => h('option', { value: i || '', selected: (+ratings[d.skill.id] || 0) === i }, i ? `${i} · ${l}` : l))), h('span', { class: 'dpct' }, d.terms.slice(0, 3).join(', '))))),
+      h('section', { class: 'card' }, h('h2', {}, '💬 Likely interview questions for this role'), detected.slice(0, 8).map(d => skillQs(d.skill))));
+    paintFocus(); result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   if (ui.text.trim().length >= 80 && ui.title) run();
 }
 
 // ───────────────────────── Interview prep ─────────────────────────
 function skillQs(skill) {
-  return h('details', { class: 'skillq' },
+  return h('details', { class: 'skillq', dataset: { skill: skill.id } },
     h('summary', {}, h('strong', {}, skill.name), ' ', h('span', { class: 'muted' }, skill.qs.length + ' questions')),
     skill.qs.map((x, i) => h('details', { class: 'qa' }, h('summary', {}, `${i + 1}. ${x.q}`), h('p', { class: 'explain' }, h('strong', {}, 'Key points: '), x.a))));
 }
 function drawPrep(root) {
   let group = 'all', q = '';
   const list = h('div');
-  const groups = ['all', ...new Set(SKILLS.map(s => s.group))];
+  const SK = P().skills, groups = ['all', ...new Set(SK.map(s => s.group))];
   const sel = h('select', { 'aria-label': 'Skill group', onchange: e => { group = e.target.value; paint(); } }, groups.map(g => h('option', { value: g }, g === 'all' ? 'All skill areas' : g)));
-  const search = h('input', { type: 'search', placeholder: 'Search questions (e.g. SAML, Kerberos)…', 'aria-label': 'Search questions', oninput: e => { q = e.target.value.trim().toLowerCase(); paint(); } });
+  const search = h('input', { type: 'search', placeholder: P().qPlaceholder, 'aria-label': 'Search questions', oninput: e => { q = e.target.value.trim().toLowerCase(); paint(); } });
   const random = h('button', { class: 'btn', type: 'button', onclick: () => {
-    const all = SKILLS.flatMap(s => s.qs.map(x => ({ s, x }))).filter(o => group === 'all' || o.s.group === group); const o = shuffle(all)[0];
+    const all = SK.flatMap(s => s.qs.map(x => ({ s, x }))).filter(o => group === 'all' || o.s.group === group); const o = shuffle(all)[0];
     random.replaceChildren('🎲 Another'); card.replaceChildren(h('div', { class: 'card' }, h('span', { class: 'chip' }, o.s.name.split(' (')[0]), h('p', { class: 'qtext' }, o.x.q), h('details', {}, h('summary', {}, 'Reveal key points'), h('p', { class: 'explain' }, o.x.a)))); } }, '🎲 Ask me a random question');
   const card = h('div');
   function paint() {
-    const items = SKILLS.filter(s => (group === 'all' || s.group === group) && (!q || s.name.toLowerCase().includes(q) || s.qs.some(x => (x.q + x.a).toLowerCase().includes(q))));
+    const items = SK.filter(s => (group === 'all' || s.group === group) && (!q || s.name.toLowerCase().includes(q) || s.qs.some(x => (x.q + x.a).toLowerCase().includes(q))));
     list.replaceChildren(...(items.length ? items.map(s => skillQs(s)) : [h('p', { class: 'muted' }, 'No matches.')]));
     if (q) list.querySelectorAll('details.skillq').forEach(d => d.open = true);
   }
-  root.replaceChildren(h('p', { class: 'muted' }, `${SKILLS.reduce((n, s) => n + s.qs.length, 0)} questions across ${SKILLS.length} skill areas. Answer out loud first, then reveal the key points.`),
+  root.replaceChildren(h('p', { class: 'muted' }, `${SK.reduce((n, s) => n + s.qs.length, 0)} questions across ${SK.length} skill areas. Answer out loud first, then reveal the key points.`),
     h('div', { class: 'toolbar' }, search, sel), h('div', { class: 'row' }, random), card, list);
   paint();
 }
@@ -270,7 +318,7 @@ function drawResume(root, ctx) {
   function analyze() {
     if (ui.text.trim().length < 80) { toast('Paste the job description first'); return; }
     if (ui.resume.trim().length < 80) { toast('Paste or upload your resume first'); return; }
-    const g = gapAnalysis(ui.text, ui.resume);
+    const g = gapAnalysis(ui.text, ui.resume, P().skills);
     if (!g.skills.length) { out.replaceChildren(h('div', { class: 'card' }, h('p', {}, 'No known security skills detected in the job description.'))); return; }
     const verdict = g.score >= 75 ? ['Strong match — likely to pass keyword screening.', 'good'] : g.score >= 50 ? ['Moderate match — add the missing keywords you genuinely have.', 'mid'] : ['Low match — at real risk of being filtered out by an ATS.', 'bad'];
     const picked = new Set(); const boxes = [];
@@ -285,7 +333,7 @@ function drawResume(root, ctx) {
         h('div', { class: 'checks tight' }, cbs));
     });
     const certIn = (v) => h('label', { class: 'check inline' }, h('input', { type: 'radio', name: 'cert', value: v, checked: v === 'none' }), ' ', { none: 'Don’t add', have: 'I hold the CISSP', pursuing: 'I’m pursuing it (exam planned)' }[v]);
-    const titleIn = h('input', { type: 'search', placeholder: 'Target title, e.g. IAM Engineer', value: ui.title || '', 'aria-label': 'Target job title' });
+    const titleIn = h('input', { type: 'search', placeholder: P().id === 'java' ? 'Target title, e.g. Senior Java Full Stack Engineer' : 'Target title, e.g. IAM Engineer', value: ui.title || '', 'aria-label': 'Target job title' });
     const sumCb = h('input', { type: 'checkbox' });
     const result = h('div');
 
@@ -298,7 +346,7 @@ function drawResume(root, ctx) {
           h('strong', {}, short(s.skill)), h('span', { class: 'muted' }, ' ' + s.terms.map(t => (t.in ? '✔ ' : '✘ ') + t.term).join('  '))))),
       groups.length ? h('section', { class: 'card' }, h('h2', {}, 'Add the skills you genuinely have'),
         h('p', { class: 'warn' }, '⚠ Only tick skills you have real experience with and could discuss in an interview. Padding a resume with skills you don’t have fails at the screening call (and can get offers rescinded). The tool adds plain, visible text only — no hidden or white text.'),
-        groups, h('h2', { style: { marginTop: '16px' } }, 'CISSP'), h('div', { class: 'checks tight' }, ['none', 'have', 'pursuing'].map(certIn)),
+        groups, P().hasCert ? h('div', {}, h('h2', { style: { marginTop: '16px' } }, 'CISSP'), h('div', { class: 'checks tight' }, ['none', 'have', 'pursuing'].map(certIn))) : null,
         h('div', { class: 'toolbar', style: { marginTop: '12px' } }, titleIn, h('label', { class: 'check inline' }, sumCb, ' Add a keyword-rich summary (if you have none)')),
         h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: build }, 'Build updated resume'))) : h('section', { class: 'card' }, h('p', {}, '✅ Your resume already contains every keyword from this job description.'),
         h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: build }, 'Prepare export'))),
@@ -311,15 +359,15 @@ function drawResume(root, ctx) {
         'Tailor per job — the same resume rarely scores well everywhere.'].map(t => h('li', {}, t)))));
 
     function build() {
-      const cert = (out.querySelector('input[name=cert]:checked') || { value: 'none' }).value;
+      const cert = P().hasCert ? (out.querySelector('input[name=cert]:checked') || { value: 'none' }).value : 'none';
       const groupsSel = g.skills.map(s => ({ label: short(s.skill), terms: s.terms.filter(t => picked.has(t.term)).map(t => t.term), skill: s.skill })).filter(x => x.terms.length);
       const covered = g.skills.flatMap(s => s.terms.filter(t => t.in).map(t => t.term));
       ui.title = titleIn.value.trim();
-      const text = composeResume(ui.resume, { groups: groupsSel, cert, summary: sumCb.checked, title: ui.title, summaryTerms: [...covered, ...groupsSel.flatMap(x => x.terms)] });
+      const text = composeResume(ui.resume, { groups: groupsSel, cert, summary: sumCb.checked, title: ui.title || P().defaultTitle, summaryTerms: [...covered, ...groupsSel.flatMap(x => x.terms)] });
       const ta = h('textarea', { rows: 22, 'aria-label': 'Updated resume text', oninput: () => update() });
       ta.value = text;
       const scoreEl = h('strong', {});
-      const update = () => { const s = gapAnalysis(ui.text, ta.value).score; scoreEl.textContent = `${g.score}% → ${s}%`; };
+      const update = () => { const s = gapAnalysis(ui.text, ta.value, P().skills).score; scoreEl.textContent = `${g.score}% → ${s}%`; };
       const nm = (ext) => `resume-${(ui.title || 'ats').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.${ext}`;
       result.replaceChildren(h('section', { class: 'card' }, h('h2', {}, 'Updated resume (editable)'),
         h('p', { class: 'muted' }, 'Keyword match: ', scoreEl, '. Review and edit freely — the score updates as you type. Exports use clean, ATS-friendly formatting.'), ta,
