@@ -13,7 +13,7 @@ const FEED_TTL = 6 * 3600e3;       // be gentle with free public APIs
 const MIN_DATA = 8;                 // answers needed in a domain before we trust the accuracy
 const HANDS_ON = new Set(['tools', 'automation', 'pam', 'iga', 'directory', 'cloudiam', 'siem']);
 const LI = 'https://www.linkedin.com/jobs/';
-const SEARCHES = ['IAM Engineer', 'Identity and Access Management', 'CISSP', 'Privileged Access Management', 'IAM Analyst', 'Identity Governance', 'Okta', 'SailPoint', 'CyberArk', 'Security Architect IAM'];
+const SEARCHES = ['IAM Engineer', 'Identity and Access Management', 'CISSP', 'Privileged Access Management', 'IAM Analyst', 'Identity Governance', 'Okta', 'SailPoint', 'CyberArk', 'Security Architect IAM', 'Agentic AI security', 'Agent Identity Management', 'Non-human identity', 'AI agent governance', 'SiteMinder'];
 
 // Java feed precision: a real Java-stack signal AND an engineering-type title (descriptions often mention Java in passing).
 const JAVA_SIGNAL = /\b(java|spring boot|spring|j2ee|jakarta|jvm|kotlin|hibernate)\b/i, ENG_TITLE = /\b(developer|engineer|architect|programmer|software|full[- ]?stack|tech(nical)? lead|swe|sde)\b/i;

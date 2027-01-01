@@ -1,5 +1,5 @@
 // Offline-first service worker: precache the app shell, then cache-first with background refresh.
-const VERSION = 'v3.7.0';
+const VERSION = 'v3.8.0';
 const CACHE = 'cpl-' + VERSION;
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'css/styles.css',
   'js/main.js', 'js/util.js', 'js/store.js', 'js/data.js',
